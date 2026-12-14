@@ -1,0 +1,118 @@
+{
+  "schema": 2,
+  "created_utc": "2026-12-14T06:03:48.749498+00:00",
+  "git_commit": "372535c",
+  "locked_sha256": {
+    "synthetic": "56a73c4a308af3d92318346c6e76b38dd0df47cafe16d7a2d688bf1a648d2234"
+  },
+  "machine": {
+    "cpu_name": "AMD Ryzen 5 4600G with Radeon Graphics",
+    "cpu_caps": [
+      "FP32",
+      "INT8",
+      "BIN",
+      "EXPORT_IMPORT"
+    ],
+    "openvino": "2025.1.0-18503-6fec06580ab-releases/2025/1",
+    "devices": [
+      "CPU"
+    ]
+  },
+  "eval_condition": "synthetic only",
+  "n_players": 0,
+  "n_threats": 2400,
+  "feature_set": "small",
+  "accuracy": {
+    "dodge_dir_acc": {
+      "classic": null,
+      "dead_reckoning": 0.5916666666666667,
+      "habit_only": 0.33,
+      "logreg": 0.5766666666666667,
+      "dodgenet": 0.6383333333333333,
+      "int8": 0.6416666666666667,
+      "dodgenet_minus_dead_reckoning_ci95": [
+        0.02811458333333333,
+        0.06416666666666666
+      ],
+      "dodgenet_minus_habit_only_ci95": [
+        0.27978125000000004,
+        0.3364687499999999
+      ],
+      "dodgenet_minus_logreg_ci95": [
+        0.045,
+        0.08
+      ]
+    },
+    "offset_err_m": {
+      "classic": 3.870851780754315,
+      "dead_reckoning": 4.185837878486196,
+      "habit_only": 4.311476881703075,
+      "logreg": 3.021042300435303,
+      "dodgenet": 2.4982521549528798,
+      "int8": 2.5054319152649356,
+      "dodgenet_minus_classic_ci95": [
+        -1.4608843297090142,
+        -1.2797499432200268
+      ],
+      "dodgenet_minus_dead_reckoning_ci95": [
+        -1.7765641342354155,
+        -1.5952423528455755
+      ],
+      "dodgenet_minus_habit_only_ci95": [
+        -1.9358647795528856,
+        -1.6990246087208691
+      ],
+      "dodgenet_minus_logreg_ci95": [
+        -0.5889552150072602,
+        -0.45273327422611737
+      ]
+    }
+  },
+  "latency": [
+    {
+      "runtime": "openvino",
+      "device": "CPU",
+      "precision": "FP32",
+      "batch": 1,
+      "core_hint": "ANY_CORE",
+      "ms_avg": 0.08138460000918712,
+      "ms_p95": 0.1844499998242099,
+      "throughput": 12287.336914933718,
+      "app_fps": 17592.48
+    },
+    {
+      "runtime": "openvino",
+      "device": "CPU",
+      "precision": "FP32",
+      "batch": 64,
+      "core_hint": "ANY_CORE",
+      "ms_avg": 0.10106439998889982,
+      "ms_p95": 0.1900750000004334,
+      "throughput": 633259.5850470521,
+      "app_fps": 19156.14
+    },
+    {
+      "runtime": "openvino",
+      "device": "CPU",
+      "precision": "INT8",
+      "batch": 1,
+      "core_hint": "ANY_CORE",
+      "ms_avg": 0.09778620000179217,
+      "ms_p95": 0.1774999994722746,
+      "throughput": 10226.391862877099,
+      "app_fps": 9114.87
+    },
+    {
+      "runtime": "openvino",
+      "device": "CPU",
+      "precision": "INT8",
+      "batch": 64,
+      "core_hint": "ANY_CORE",
+      "ms_avg": 0.30728639999324514,
+      "ms_p95": 0.7717100004356322,
+      "throughput": 208274.75606277032,
+      "app_fps": 22834.59
+    }
+  ],
+  "notes": []
+}

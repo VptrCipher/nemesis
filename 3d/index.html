@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NEMESIS — Formation Strike 3D</title>
+    <link rel="icon" href="./wing.svg" />
+    <script type="module" crossorigin src="./assets/index-paJvz0r3.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DRLtvQM4.css">
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <header>
+      <div id="best">
+        <img src="./wing.svg" alt="" /> <span>HIGH SCORE</span>
+        <b id="record">000000</b>
+      </div>
+      <div class="tools">
+        <button id="audio" title="Toggle sound (M)" aria-label="Toggle sound">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9H7L12 5V19L7 15H3Z" fill="currentColor" />
+            <path id="waves" d="M15 8Q19 12 15 16 M18 5Q25 12 18 19" />
+          </svg>
+        </button>
+        <button id="full" title="Fullscreen (F)" aria-label="Fullscreen">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <main id="menu">
+      <div class="eyebrow"><i></i> 3D / FORMATION STRIKE</div>
+      <h1 aria-label="NEMESIS"><svg id="logo" viewBox="0 0 216 35"></svg></h1>
+      <nav>
+        <button id="play" class="primary">
+          <svg viewBox="0 0 24 24">
+            <path fill="currentColor" stroke="none" d="M5 3V21L21 12Z" /></svg
+          >START RUN <span class="chev">❯❯</span>
+        </button>
+        <button id="how">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M2 5H22V19H2Z M5 9H7M9 9H11M13 9H15M17 9H19M5 12H7M9 12H11M13 12H15M17 12H19M7 15H17"
+            /></svg
+          >HOW TO PLAY
+        </button>
+        <button id="lab">
+          <svg viewBox="0 0 24 24">
+            <path d="M8 3H16M10 3V10L4 19V21H20V19L14 10V3M8 14H16" /></svg
+          >AI LAB
+        </button>
+      </nav>
+    </main>
+    <div id="hud" hidden></div>
+    <div id="notice"></div>
+    <div id="hint"></div>
+    <footer>
+      <div id="runtime">AI loading</div>
+      <span id="tips" hidden>Auto-fire · Wider aim · Predictive slowdown</span>
+      <div id="prefs">
+        <button id="assist" role="switch" aria-checked="false">
+          Flight Assist <i></i>
+        </button>
+        <button id="judge" role="switch" aria-checked="false">
+          Judge Mode <i></i>
+        </button>
+      </div>
+    </footer>
+    <dialog id="pane"></dialog>
+  </body>
+</html>
