@@ -23,7 +23,7 @@ def human(folder, eval_only=False):
     rows = []
     for p in Path(folder).glob("*.json"):
         log = json.loads(p.read_text())
-        if not log.get("consent") or log["cones"] or log["contract_version"] != 2:
+        if not log.get("consent") or log["cones"] or log["contract_version"] != 3:
             continue
         if eval_only and any(b != "classic" for _, b in log["brain_schedule"]):
             continue
@@ -59,20 +59,24 @@ def synth(seed, n):
             for v in r.choice(5, min(20, seen), p=a)
         ]
         x, y = r.uniform(-0.92, 0.92, 2)
-        v = r.normal(0, 3.2, 2)
+        v = np.clip(r.normal(0, 5.2, 2), -13, 13)
         h = [
             [np.clip(x - j * v[0] / 100, -1, 1), np.clip(y - j * v[1] / 60, -1, 1), *v]
             for j in reversed(range(5))
         ]
-        d = np.array([x * 10, y * 6, 0]) - r.uniform([-10, -6, 0], [10, 6, 0])
-        d /= np.linalg.norm(d)
+        depth = r.uniform(24, 40)
+        d = np.array([x * 10, y * 6 - 1.5, depth]) - r.uniform(
+            [-19, -8, 0], [19, 13, 0]
+        )
+        dist = np.linalg.norm(d)
+        d /= dist
         X.append(
             features(
                 h,
                 r.random() < 0.1,
                 r.random() < 0.7,
                 d,
-                r.uniform(2, 20),
+                dist,
                 1.25,
                 habits,
                 seen,
@@ -86,7 +90,7 @@ def synth(seed, n):
                 r.choice(5, p=p / p.sum())
             ]
             * r.uniform(2, 6)
-            + v * 0.38
+            + v * 0.21
             + r.normal(0, 0.32, 2)
         )
         o = np.clip([x, y] + move / [10, 6], -1, 1) - [x, y]
