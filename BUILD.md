@@ -286,3 +286,8 @@ Ask consent once (one line, yes/no). No consent → no log. One JSON per run, sa
 Append one line per decision an agent or teammate makes that this file didn't specify: `date · who · decision · why`.
 - 2026-12-14 · team · develop on any machine; judged work on the Intel laptop (rule 3) · rules don't restrict where we build.
 - 2026-12-14 · team · feature set "small" (F = 35) is the default; prediction requested 0.45 s before commit · less data than the large model needs; cone and aim must use the same prediction.
+
+- 2026-12-14 · user and Codex · The later direction replaces the rail shooter with an original side-view 2D campaign. README.md describes the shipped controls, progression and AI. Canvas 2D replaces WebGL for this pixel-art workload.
+- 2026-12-14 · user and Codex · Build the entire game on the available AMD machine and validate later on Intel. Keep non-Intel measurements separate. Use scripted development footage and label it.
+- 2026-12-14 · Codex · Seeded waves, shielded first volleys, fuel-cell blasts, six upgrades and a two-phase flagship create a complete run. A flight log encodes fire, thrust and brake as bits 0, 1 and 2. Target coordinates use the 640 by 360 simulation grid. The log is local and opt-in.
+- 2026-12-14 · Codex · The initial game soundtrack is an original Web Audio loop. The video uses an original synth arrangement. The benchmark uses synthetic examples until consented human runs exist.
