@@ -1,0 +1,17 @@
+{
+  "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002487) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "runtime": "Intel OpenVINO · CPU · FP32",
+  "durationMs": 30002.899999999998,
+  "frames": 3001,
+  "fps": 100.02366437911003,
+  "p95": 10.100000000002183,
+  "p99": 10.200000000000728,
+  "over33ms": 0,
+  "buffers": [
+    "1920x1080"
+  ],
+  "endHUD": "▰▰▰▰▰▱　✈ ∞\n015800 ×1\nBlack Meridian　3/3\nB　Neural → Neural\nV ON · 20/20\n100 FPS\nL　LAB\nⅡ",
+  "browser": "158.0.8127.108",
+  "conditions": "Headless Chrome, Windows, scripted Judge flagship, 3s warmup, 30s sampling of frames with instanced draw calls, 1920x1080",
+  "cpu": "AMD Ryzen 5 4600G"
+}

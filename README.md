@@ -1,29 +1,36 @@
-# NEMESIS • Adaptive Dogfights
+# NEMESIS • Formation Strike 3D
 
-[Play in your browser](https://vptrcipher.github.io/nemesis/) · [Judge Mode](https://vptrcipher.github.io/nemesis/?judge=1) · [Windows x64](https://github.com/VptrCipher/nemesis/releases/download/v1.0.0/nemesis_intel.zip) · [90-second demo](https://github.com/VptrCipher/nemesis/releases/download/v1.0.0/NEMESIS.mp4)
+[Play 3D](https://vptrcipher.github.io/nemesis/3d/) · [Judge Mode](https://vptrcipher.github.io/nemesis/3d/?judge=1) · [Windows x64](https://github.com/VptrCipher/nemesis/releases/download/v2.0.0-preview/NEMESIS-3D-Windows.zip) · [Demo video](https://github.com/VptrCipher/nemesis/releases/download/v2.0.0-preview/NEMESIS-3D.mp4) · [Risk review and scoring](STRATEGY.md)
 
-A 2D arcade flight game for Game for Good 2026, Track 2. Break a squadron's firing solution by changing how you fly. Clear nine waves across Ember Coast, Ion Reach and Black Meridian. Choose upgrades between sectors and take down Eclipse before the flagship overwhelms you.
+**Development prototype.** This branch was built and tested on an AMD Ryzen 5 4600G Windows PC. Game for Good 2026 rule g requires Intel Windows PCs for all development, testing and demonstration. Participation requires organizer clarification. No Intel hardware results, human-subject study or competition entry are claimed here.
 
-![Title screen](docs/title.png)
+![3D fighter and title](docs/formation.png)
+
+Inspired by Galaga (Namco, 1981). The original aircraft, scenery, sound, formations and rules reinterpret the formation-shooter loop in a forward-scrolling 3D canyon. Three.js renders the volume in WebGL 2. The player steers within a moving rail plane. Targets form ranks at different depths, descend on curved paths, cross the player's plane and regroup. Shot collisions require overlap in both lane and depth. The lower and upper sights show the firing line at 12 and 33 metres. The cliffs are scenery.
+
+The [earlier 2D game](https://vptrcipher.github.io/nemesis/) remains available separately.
 
 ## Judge walkthrough
 
-1. Start a run with the recorder enabled. Choose Ion Reach in Judge Mode for instant neural combat and unlimited lives.
-2. Aim with the pointer. Thrust, coast and brake. Fire when the enemy shield drops. The cyan wedge shows a predicted destination. Change direction before the shrinking ring closes. An accurate read of your own opponent earns OUTSMARTED when a confident shot misses and you finish at least three game metres away.
-3. Press B to change targeting on the next wave. V hides prediction warnings and multiplies points by 1.5. Escape → End run → Classic vs Neural replays one control stream side by side. Hit counts can favour either strategy. The two simulations can diverge after damage or a different kill.
-4. Choose Flagship for a 64-candidate neural volley. Press L for live telemetry and the locked evaluation. Run a live benchmark to compare the current device with the development report.
+1. Enable the local recorder when starting. Fly Ember Strait to see classic formation attacks. The rear rank is exposed. Shields on the front rank drop when each dive begins.
+2. Aim the upper sight over a vulnerable target. It turns cyan in range. Fire, move out of closing rings, or roll through an incoming enemy. Clear nine waves, choose two upgrades and defeat Eclipse.
+3. Enter Ion Reach through Judge Mode. Break away from the cyan forecast. B changes the next wave's brain. V hides forecasts and multiplies points by 1.5. End a recorded run from the pause menu for side-by-side replay. The same pilot inputs can yield different outcomes after a hit.
+4. Enable Flight Assist on the title screen to use just the pointer. It holds fire, widens ordinary target tolerance, and runs the simulation at 65% speed during predicted close passes. Look for the turquoise border and FOCUS notice. Assisted and judge runs cannot set the standard high score.
+5. Choose Flagship and open L after the first volley for the latest batch time, live inference data and locked measurements. Switch precision and run the benchmark in the Windows package.
+
+![Predictive assistance in Ion Reach](docs/assist.png)
 
 | Action | Controls |
 | --- | --- |
-| Aim / rotate | Pointer or A / D or left / right |
-| Thrust / brake | W or right mouse / S or up / down arrows |
+| Steer and aim | Pointer, WASD or arrows |
 | Fire | Left mouse, J or Space |
-| Evade and ram | Shift or K |
+| Roll | Shift or K |
+| Flight Assist | H on title or toggle |
 | Vision / next wave brain | V / B |
 | Pause / lab | P or Esc / L |
 | Mute / fullscreen | M / F |
 
-Shoot fuel cells for terrain blasts. A roll protects you for 18 simulation ticks. Kills raise the combo up to ×4. Damage resets it. Gain one extra life at 20,000. Judge scores do not update local high scores.
+The player starts with three lives. At 20,000 points the game awards one extra life. Kills build a combo up to ×4. Damage resets it. A roll lasts 18 simulation ticks. OUTSMARTED rewards moving at least three metres from a high-confidence predicted point on a missed attack.
 
 ## Windows
 
@@ -35,31 +42,35 @@ CPU FP32 is the default. Available accelerators compile in the background. Reope
 
 DodgeNet is a fixed 35 → 48 → 32 → 7 network with five direction probabilities and two displacement outputs. It sees five movement samples, action flags, approach geometry, and a rolling profile of up to 20 dodges. Only the inputs change in play. The model weights were learned offline from six synthetic pilot profiles. The game stores no remote pilot profile. Play logs require opt-in, use random IDs, and are held locally. How to Play provides controls for the latest saved run. A new recorded debrief replaces the previous local replay.
 
-The simulation runs at 60 Hz. A request is sent 27 ticks before firing. The warning appears during the final 21 ticks when the prediction is available. The same displacement sets the aim point for a 48-tick flight. A late result falls back to constant velocity. Classic targets position at fire time. Eclipse scores 64 approach directions in one batch and shifts the launch position using the selected angle. Inference runs in an ONNX Runtime Web worker or through a binary WebSocket to OpenVINO.
+The simulation runs at 60 Hz. A request is sent 27 ticks before firing. The warning appears during the final 21 ticks when the prediction is available. The same displacement sets the aim point for a 48-tick dive or volley. A late result falls back to constant velocity. Classic targets position at fire time. Eclipse scores 64 approach directions in one batch and selects the spread orientation and launch position using that angle. Inference runs in an ONNX Runtime Web worker or through a binary WebSocket to OpenVINO.
 
 ## Evidence and limits
 
-The [development report](benchmark/development.json) covers 2,400 held-out synthetic examples, zero human players, AMD Ryzen 5 4600G, OpenVINO 2025.1. It is not an Intel performance result. The video uses scripted controls. One development replay favoured Classic, and the demo capture shows another outcome. These observations cannot establish a human hit-rate advantage.
+The [development report](benchmark/development.json) covers 2,400 synthetic test cases and zero human pilots. This is an offline check of the predictor. Synthetic movement is generated from biased archetypes with noise. It cannot establish that the model improves hit rate, satisfaction or accessibility for human players. The video uses scripted pointer inputs and a fixed Judge seed. The [evaluation protocol](STRATEGY.md) explains how to investigate these issues separately.
 
 | Predictor | Direction | Mean displacement error |
 | --- | ---: | ---: |
-| Current position | — | 3.90 m |
-| Constant velocity | 59.4% | 3.03 m |
-| Habit only | 35.0% | 4.26 m |
-| Logistic regression | 59.5% | 3.00 m |
-| DodgeNet FP32 | 63.3% | 2.54 m |
-| DodgeNet INT8 | 62.3% | 2.57 m |
+| Current position | — | 3.87 m |
+| Constant velocity | 59.2% | 4.19 m |
+| Habit only | 33.0% | 4.31 m |
+| Logistic regression | 57.7% | 3.02 m |
+| DodgeNet FP32 | 63.8% | 2.50 m |
+| DodgeNet INT8 | 64.2% | 2.51 m |
 
-Paired synthetic bootstrap 95% intervals for FP32 direction accuracy gains were 2.1–5.8 points over constant velocity and 25.4–30.9 over habit only. Generalisation to human players remains unmeasured. This is a small demonstration of local input personalisation. Claims about accessibility or training benefits would require independent user studies.
+FP32 synthetic direction accuracy gains had paired bootstrap 95% intervals of 2.8–6.4 percentage points over constant velocity and 28.0–33.6 over habit only. The small synthetic advantage of INT8 over FP32 was not tested for statistical significance.
 
-| CPU model | Batch | Mean ms | p95 ms | benchmark_app samples/s |
+| OpenVINO CPU on Ryzen 5 4600G | Batch | Mean ms | p95 ms | benchmark_app samples/s |
 | --- | ---: | ---: | ---: | ---: |
-| FP32 | 1 | 0.102 | 0.253 | 15,922 |
-| FP32 | 64 | 0.080 | 0.124 | 30,528 |
-| INT8 | 1 | 0.089 | 0.146 | 15,591 |
-| INT8 | 64 | 0.229 | 0.526 | 25,018 |
+| FP32 | 1 | 0.081 | 0.184 | 17,592 |
+| FP32 | 64 | 0.101 | 0.190 | 19,156 |
+| INT8 | 1 | 0.098 | 0.177 | 9,115 |
+| INT8 | 64 | 0.307 | 0.772 | 22,835 |
 
-The first two measurements use synchronous calls after warmup. [benchmark_app](benchmark/benchmark_app) uses a separate run and throughput configuration for batch 64. INT8 was slower for that batch on this machine.
+The latency columns use synchronous calls after warmup. [benchmark_app](benchmark/benchmark_app) is an independent run in throughput mode for batch 64. Its higher INT8 throughput coexists with worse single-call latency. The game defaults to FP32. The two test vectors for browser and native FP32 agreed to within 0.000001 for both batch sizes.
+
+### Desktop rendering check
+
+A [30-second flagship run](benchmark/flight-development.json) at 1920 × 1080 on Ryzen 5 4600G and RTX 3060 in headless Chrome recorded 3,001 frames containing instanced draws. The mean was 100.0 rendered frames/s with a 10.1 ms p95 frame interval. The buffer remained at 1080p. Timing measures submitted frame intervals, not monitor presentation or input latency. Use node tests/sustain.mjs with the native server URL including its trailing slash to repeat. The test overwrites the development sample. Record the CPU and GPU with any new result.
 
 ## Reproduce
 
@@ -91,10 +102,10 @@ uv pip install -r ml/requirements.txt --extra-index-url https://download.pytorch
 npm run build
 ~~~
 
-The benchmark reserves benchmark/results.json for Intel CPUs and writes benchmark/development.json elsewhere. The build prefers Intel results if present. Verify model and fixture provenance before publishing a new report. The initial report records the parent commit at measurement time. The corresponding trained files are in the first 2D campaign commit.
+The benchmark reserves benchmark/results.json for Intel CPUs and writes benchmark/development.json elsewhere. The build prefers Intel results if present. Verify model and fixture provenance before publishing a new report. The report records the generator commit at measurement time. The corresponding trained files are in commit 4d6e984.
 
 ## Verification
 
-Run npm test for feature parity, deterministic state, prediction timing, fallback, campaign completion, defeat and chain reactions. With Chrome and Edge installed, run node tests/smoke.mjs https://vptrcipher.github.io/nemesis/ for the deployed site. For the native server substitute its printed URL with a trailing slash and append --native. Run node tests/parity.mjs with the same native URL to compare FP32 browser and native outputs. The native smoke test blocks nonlocal page requests.
+Run npm test for feature parity, deterministic state, prediction timing, fallback, campaign completion, defeat, depth collisions and predictive focus. With Chrome and Edge installed, run node tests/smoke.mjs https://vptrcipher.github.io/nemesis/3d/ for the deployed site. For the native server substitute its printed URL with a trailing slash and append --native. Run node tests/parity.mjs with the same native URL to compare FP32 browser and native outputs. The native smoke test blocks nonlocal page requests.
 
 Before judging, validate actual Intel hardware, sustained frame times, GPU availability, touchpad feel and Windows scaling. Collect consented human runs before replacing the synthetic evaluation. See [credits](CREDITS.md) and [license](LICENSE).

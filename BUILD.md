@@ -1,6 +1,19 @@
+# Current build • 3D campaign
+
+Use [README.md](README.md) for the implemented controls, setup and proof. Read [STRATEGY.md](STRATEGY.md) before any entry decision. The PDF supersedes previous assumptions about eligible processors. The historical plans below are preserved for traceability. This is an AMD development prototype.
+
+## 14 December 2026 • 3D decisions
+
+- Restore the formation, diving and return loop with original 3D meshes. Reuse the 2D release's tested runtime, training pipeline, audio and UI.
+- Keep nine waves, upgrades, Judge Mode, opt-in replay and local lab. Add predictive one-handed assistance and separate version 3 input logs.
+- Keep the prior release online. Publish the prototype at /3d/ and mark the Windows package as a preview.
+- The official Intel-only rule applies throughout development. No submission has been made.
+
+---
+
 # BUILD.md: NEMESIS
 
-**Read this file first.** It is the single source of truth for what we are building. If this file and any other document disagree, this file wins. If something isn't specified here, choose the simplest option that fits these rules, and write it down in section 15 ("Decisions log").
+**Historical specification.** It is the single source of truth for what we are building. If this file and any other document disagree, this file wins. If something isn't specified here, choose the simplest option that fits these rules, and write it down in section 15 ("Decisions log").
 
 ---
 
