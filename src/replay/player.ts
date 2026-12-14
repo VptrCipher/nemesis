@@ -1,5 +1,5 @@
 import { Run, type Brain, type Log } from "../game/run";
-import { View } from "../engine/render";
+import { View, resetReplay } from "../engine/render";
 export class Replay {
   pair: Run[];
   views = [new View(), new View()];
@@ -11,6 +11,7 @@ export class Replay {
   ) {
     this.pair = [false, true].map((b, i) => {
       let g = new Run(ai, log.seed, log.judge_mode, log.start, undefined, b);
+      g.assist = !!log.assist;
       if (log.boss) g.bossStart();
       g.vision = log.initialVision ?? log.cones;
       g.fx = (...args) => this.views[i].burst(...args);
@@ -38,28 +39,31 @@ export class Replay {
     }
     this.i++;
   }
-  draw(c: CanvasRenderingContext2D) {
-    c.fillStyle = "#111027";
-    c.fillRect(0, 0, 1280, 720);
-    c.font = "24px monospace";
+  draw(c: CanvasRenderingContext2D, paused = false) {
+    resetReplay();
+    c.font = "bold 28px monospace";
     c.textAlign = "center";
-    for (let i = 0; i < 2; i++) {
-      let g = this.pair[i];
-      c.drawImage(this.views[i].draw(g), i * 640, 180);
-      c.fillStyle = i ? "#69ffed" : "#ff995e";
+    for (let [i, g] of this.pair.entries()) {
+      this.views[i].draw(c, g, i);
+      c.fillStyle = i ? "#66ffff" : "#ff995e";
       c.fillText(
         (i ? "NEURAL" : "CLASSIC") + "   /   " + g.hits + " HITS",
-        320 + i * 640,
-        146,
+        400 + i * 800,
+        185,
       );
     }
-    c.fillStyle = "white";
+    c.fillStyle = "#ffffff";
     c.fillText(
-      "SAME INPUTS    /    " +
+      (paused
+        ? "PAUSED • P TO RESUME"
+        : this.i >= this.log.inputs.length
+          ? "REPLAY COMPLETE"
+          : "SAME INPUTS") +
+        "   /   " +
         Math.floor(this.i / 60) +
-        " s    /    ESC TO RETURN",
-      640,
-      600,
+        " s   /   ESC TO RETURN",
+      800,
+      762,
     );
   }
 }

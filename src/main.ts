@@ -1,14 +1,14 @@
 import "./ui/style.css";
 import { AI } from "./ai/predictor";
 import { Run, perks, sectors, type Log } from "./game/run";
-import { View } from "./engine/render";
-import { cover, skyline } from "./engine/art";
+import { View, title, size, quality, resolution } from "./engine/render";
+
 import { audio, muted, sound } from "./audio/sound";
 import { Replay } from "./replay/player";
 import { $, lab, frames, avg } from "./ui/lab";
 declare const __BUILD__: string;
 const canvas = $("scene") as HTMLCanvasElement,
-  c = canvas.getContext("2d", { alpha: false })!,
+  c = canvas.getContext("2d", { alpha: true })!,
   pane = $("pane") as HTMLDialogElement;
 const ai = new AI(),
   keys = new Set<string>(),
@@ -17,8 +17,8 @@ let judge = params.get("judge") === "1",
   g: Run | undefined,
   view = new View(),
   replay: Replay | undefined;
-let mx = 440,
-  my = 135,
+let mx = 320,
+  my = 180,
   buttons = 0,
   roll = false,
   keyboard = false,
@@ -32,14 +32,14 @@ let mx = 440,
   vision = true;
 function read(k: string) {
   try {
-    return localStorage.getItem("nemesis." + k);
+    return localStorage.getItem("nemesis3." + k);
   } catch {
     return null;
   }
 }
 function save(k: string, v: string) {
   try {
-    localStorage.setItem("nemesis." + k, v);
+    localStorage.setItem("nemesis3." + k, v);
     return true;
   } catch {
     return false;
@@ -72,16 +72,25 @@ $("logo").innerHTML =
       );
     })
     .join("");
-let bg: HTMLCanvasElement;
+let assist = read("assist") === "on",
+  replayPaused = false;
+function assistUI() {
+  $("tips").hidden = !assist;
+  $("assist").setAttribute("aria-checked", String(assist));
+  $("assist").title =
+    "Auto-fire, generous aim and extra time when DodgeNet predicts a close pass";
+}
+$("assist").onclick = () => {
+  assist = !assist;
+  save("assist", assist ? "on" : "off");
+  assistUI();
+};
+assistUI();
 function resize() {
-  canvas.width = replay
-    ? 1280
-    : g
-      ? 640
-      : Math.round(360 * Math.max(1.42, innerWidth / innerHeight));
-  canvas.height = replay ? 720 : 360;
-  c.imageSmoothingEnabled = false;
-  if (!g) bg = skyline(canvas.width, 360);
+  canvas.width = 1600;
+  canvas.height = 900;
+  size();
+  replayPaused = false;
 }
 window.onresize = resize;
 function clear() {
@@ -97,6 +106,9 @@ function close() {
   last = performance.now();
 }
 function home() {
+  vision = true;
+  assist = read("assist") === "on";
+  assistUI();
   close();
   g = undefined;
   replay = undefined;
@@ -175,18 +187,26 @@ function openLab() {
     '<div id="stats">Loading runtime…</div><div id="switch"></div><div class="row"><button id="bench">Run live benchmark</button></div><p id="reading"></p><div id="quality"></div>',
   );
   lab(ai).catch(console.error);
+  $("stats").insertAdjacentHTML(
+    "beforebegin",
+    "<small>3D buffer　" +
+      resolution() +
+      " · " +
+      (g?.assist ? "Flight Assist" : "Standard flight") +
+      "</small><br>",
+  );
 }
 function how() {
   show(
     "how",
     "Flight manual",
-    "Clear three sectors and destroy the flagship. Your fighter turns toward the pointer and keeps drifting when you release thrust.<table>" +
+    "Clear three sectors and destroy the flagship. Steer through a 3D canyon. Line up the upper sight with a target. When the sight turns cyan, fire.<table>" +
       [
-        ["Aim", "Mouse or A / D to turn"],
-        ["Thrust", "W / ↑ / right click"],
-        ["Brake", "S / ↓"],
+        ["Fly and aim", "Pointer / WASD / arrows"],
+        ["Flight assist", "Auto-fire, wider aim, predictive slow motion"],
+
         ["Fire", "Left click / Space / J"],
-        ["Evade & ram", "Shift / K"],
+        ["Roll & ram", "Shift / K"],
         ["Prediction vision", "V · off gives ×1.5 points"],
         ["Change next wave", "B · Classic / Neural"],
         ["Pause / Lab", "Esc / L"],
@@ -194,7 +214,7 @@ function how() {
       ]
         .map(([a, b]) => "<tr><th>" + a + "</th><td>" + b + "</td></tr>")
         .join("") +
-      '</table>Classic fires at your current position. Neural reads your last 20 dodges. Break away from the cyan cone before the ring closes. Enemy shields drop at first fire. Shoot fuel cells to trigger blasts.<div class="row"><button id="privacy">Local logs · ' +
+      '</table>Front shields drop when a dive begins. Escape the shrinking ring or roll through it. Classic aims where you are. Neural reads up to 20 dodges. Change course when the cyan cone appears. Enable Flight Assist on the main menu for one-handed play.<div class="row"><button id="privacy">Local logs · ' +
       (consent === "yes" ? "on" : "off") +
       '</button><button id="go">Start run</button></div>' +
       (consent === "yes" && read("last")
@@ -203,7 +223,15 @@ function how() {
   );
   if ($("last")) {
     $("last").onclick = () => {
-      let l = JSON.parse(read("last")!) as Log;
+      let l: Log;
+      try {
+        l = JSON.parse(read("last")!) as Log;
+        if (!Array.isArray(l.inputs) || ![1, 2, 3].includes(l.start))
+          throw Error();
+      } catch {
+        $("last").textContent = "Replay unavailable";
+        return;
+      }
       judge = l.judge_mode;
       start(l.start);
       g!.log = undefined;
@@ -213,7 +241,7 @@ function how() {
       resize();
     };
     $("deleteLog").onclick = () => {
-      localStorage.removeItem("nemesis.last");
+      localStorage.removeItem("nemesis3.last");
       how();
     };
   }
@@ -245,7 +273,7 @@ function launch() {
     show(
       "select",
       "Judge Mode",
-      "Unlimited lives · Select an entry point." +
+      "Unlimited lives · Fixed seed · Select an entry point." +
         sectors
           .slice(1)
           .map(
@@ -270,6 +298,8 @@ function launch() {
     };
     $("eval").onclick = () => {
       vision = false;
+      assist = false;
+      assistUI();
       start(1);
       g!.forced = true;
       g!.next = false;
@@ -290,19 +320,19 @@ function start(stage: number) {
   freeze = 0;
   initial = stage;
   keyboard = false;
-  let seed = crypto.getRandomValues(new Uint32Array(1))[0],
+  let seed = judge ? 1981 : crypto.getRandomValues(new Uint32Array(1))[0],
     log: Log | undefined;
   if (consent === "yes") {
     let player = read("player") || code();
     save("player", player);
     log = Object.assign(
       {
-        contract_version: 2,
+        contract_version: 3,
         session: code(),
         player,
         consent: true,
         build: __BUILD__,
-        input_device: "mouse",
+        input_device: "pointer",
         feature_set: "small",
       },
       {
@@ -320,6 +350,10 @@ function start(stage: number) {
   }
   g = new Run(ai, seed, judge, stage, log);
   g.vision = vision;
+  g.assist = assist;
+  if (log) log.assist = assist;
+  mx = 320;
+  my = 180;
   view = new View();
   g.fx = (name, x, y) => {
     sound(name);
@@ -363,7 +397,7 @@ function upgrade() {
 function debrief() {
   let r = g!,
     log = r.log;
-  if (!r.judge && r.score > best) {
+  if (!r.judge && !r.assist && r.score > best) {
     best = r.score;
     save("best", String(best));
   }
@@ -400,7 +434,15 @@ function debrief() {
       (r.seen ? r.top : "—") +
       " · " +
       r.late +
-      " late predictions<table>" +
+      " late predictions<br>Flight assist　" +
+      (r.assist
+        ? (r.assistedTicks / 60).toFixed(1) + " simulation seconds in focus"
+        : "off") +
+      "<br>Approaches with movement and no hit　" +
+      r.dodged +
+      " / " +
+      r.seen +
+      "<table>" +
       ["Left", "Right", "Up", "Down", "Stay"]
         .map(
           (s, i) =>
@@ -465,7 +507,9 @@ function hud() {
     (r.vision ? "ON" : "OFF") +
     " · " +
     Math.min(r.seen, 20) +
-    "/20</span><span>" +
+    "/20" +
+    (r.assist ? " · ASSIST" : "") +
+    "</span><span>" +
     (frames.length ? Math.round(1000 / avg(frames)) + " FPS" : "") +
     '</span><button id="labBtn">L　LAB</button><button id="pause">Ⅱ</button>';
   if ($("hud").innerHTML !== text) {
@@ -474,19 +518,45 @@ function hud() {
     $("labBtn").onclick = openLab;
   }
   $("notice").textContent = r.ttl > 0 ? r.notice : "";
-  $("hint").textContent =
-    r.tick < 300
-      ? "Mouse aim　 W thrust　 S brake　 Hold click to fire　 Shift evade"
+  $("hint").textContent = r.focus
+    ? "FOCUS  /  Predicted danger · time slowed"
+    : r.tick < 220
+      ? r.assist
+        ? "ASSIST ON　 Steer to aim · Automatic fire"
+        : "Move with pointer or WASD　 Hold click to fire　 Shift to roll"
       : r.sector === 1 && r.wave === 1 && r.tick < 540
-        ? "Enemy shields drop when they fire. Dodge the red rounds."
+        ? "Front shields drop at dive start. Escape the ring or roll through."
         : r.sector === 3 && ai.planner
           ? "PLANNER　64 predictions in " + ai.planner.toFixed(3) + " ms"
           : "";
 }
 function point(e: PointerEvent) {
   let scale = Math.min(innerWidth / 640, innerHeight / 360);
-  mx = (e.clientX - innerWidth / 2) / scale + 320;
-  my = (e.clientY - innerHeight / 2) / scale + 180;
+  // Invert the perspective projection at the far sight (33 metres).
+  const focal = 180 / Math.tan((53 * Math.PI) / 360),
+    depth = 33;
+  const screen = (16 + depth) / focal;
+  mx = Math.min(
+    608,
+    Math.max(
+      32,
+      320 +
+        (((e.clientX - innerWidth / 2) / scale) * screen * 32) /
+          (1 + depth / 26),
+    ),
+  );
+  my = Math.min(
+    318,
+    Math.max(
+      42,
+      180 +
+        ((((e.clientY - innerHeight / 2) / scale) * screen -
+          1.45 +
+          depth * 0.147) *
+          30) /
+          (1 + depth / 26),
+    ),
+  );
   keyboard = false;
 }
 canvas.onpointermove = (e) => {
@@ -527,6 +597,10 @@ $("judge").onclick = () => {
 window.onkeydown = (e) => {
   let k = e.key.toLowerCase();
   if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (k === "h" && !pane.open && !g) {
+    if (!e.repeat) $("assist").click();
+    return;
+  }
   if (k === "escape") {
     e.preventDefault();
     if (!e.repeat) back();
@@ -548,7 +622,10 @@ window.onkeydown = (e) => {
     if (e.key === "Enter" && document.activeElement === document.body) launch();
     return;
   }
-  if (replay) return;
+  if (replay) {
+    if (k === "p" && !e.repeat) replayPaused = !replayPaused;
+    return;
+  }
   if (
     ![
       "arrowup",
@@ -586,13 +663,25 @@ window.onkeydown = (e) => {
     }
   }
   if (k === "k" || k === "shift") roll = true;
-  if (["a", "d", "arrowleft", "arrowright"].includes(k)) {
+  if (
+    [
+      "a",
+      "d",
+      "w",
+      "s",
+      "arrowup",
+      "arrowdown",
+      "arrowleft",
+      "arrowright",
+    ].includes(k)
+  ) {
     keyboard = true;
     if (g.log) Object.assign(g.log, { input_device: "keyboard" });
   }
 };
 window.onkeyup = (e) => keys.delete(e.key.toLowerCase());
 window.onblur = () => {
+  if (replay) replayPaused = true;
   clear();
   if (g && !pane.open) pause();
 };
@@ -610,14 +699,19 @@ function step() {
   }
   const r = g!;
   if (keyboard) {
-    let a = r.a + 0.095 * (+down("d", "arrowright") - +down("a", "arrowleft"));
-    mx = r.x + 100 * Math.cos(a);
-    my = r.y + 100 * Math.sin(a);
+    mx = Math.min(
+      608,
+      Math.max(
+        32,
+        mx + 6 * (+down("d", "arrowright") - +down("a", "arrowleft")),
+      ),
+    );
+    my = Math.min(
+      318,
+      Math.max(42, my + 6 * (+down("s", "arrowdown") - +down("w", "arrowup"))),
+    );
   }
-  let input =
-    +(!!(buttons & 1) || down(" ", "j")) +
-    2 * +(!!(buttons & 2) || down("w", "arrowup")) +
-    4 * +down("s", "arrowdown");
+  const input = +(r.assist || !!(buttons & 1) || down(" ", "j"));
   r.step([r.tick, mx, my, input, +roll]);
   roll = false;
   view.step(r);
@@ -631,25 +725,27 @@ function loop(now: number) {
     return;
   }
   let delta = Math.min(100, Math.max(0, now - last));
+  let prevFrame = last;
   last = now;
   if ($("runtime").textContent !== ai.badge)
     $("runtime").textContent = ai.badge;
   if (!g) {
-    c.drawImage(bg, 0, 0);
-    cover(c, now * 0.06);
+    title(now * 0.06);
   } else if (!pane.open) {
     if (delta > 0 && !replay) {
-      frames.push(delta);
+      quality(delta);
+      frames.push(now - prevFrame);
       if (frames.length > 180) frames.shift();
     }
     if (freeze > 0) freeze -= delta;
-    else acc += delta;
+    else if (!replayPaused) acc += delta * (g.focus && !replay ? 0.65 : 1);
     while (acc >= 1000 / 60 && !pane.open && freeze <= 0) {
       acc -= 1000 / 60;
       step();
     }
-    if (replay) replay.draw(c);
-    else c.drawImage(view.draw(g, mx, my), 0, 0);
+    c.clearRect(0, 0, 1600, 900);
+    if (replay) replay.draw(c, replayPaused);
+    else view.draw(c, g);
   }
   requestAnimationFrame(loop);
 }

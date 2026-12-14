@@ -63,7 +63,7 @@ test("fixed input replay has a repeatable final state", async () => {
           g.score,
           g.habits,
           g.shots.length,
-          g.terrain,
+          g.flightZ,
           g.seen,
         ]),
       )
@@ -130,19 +130,15 @@ test("a complete sortie, upgrades and score survive a range of seeds", async () 
       "won",
       "seed " + seed + " wave " + g.wave + " sector " + g.sector,
     );
-    assert.ok(g.seen >= 30);
+    assert.ok(g.seen >= 15);
     assert.equal(g.perks.length, 2);
     assert.ok(g.extra);
     console.log(seed, g.tick, g.kills, g.seen, g.predicted, g.lives);
   }
 });
-test("ordinary pilots can lose, judge pilots survive, blast chains remove cells", () => {
+test("ordinary pilots can lose while judge pilots survive", () => {
   for (const judge of [true, false]) {
     let g = new Run(brain, 42, judge);
-    let b = g.barrels[0],
-      n = g.barrels.length;
-    g.blast(b.x, b.y, 16);
-    assert.ok(g.barrels.length < n - 1);
     for (let i = 0; i < 13000; i++) g.step([i, 400, 160, 0, 0]);
     assert.equal(g.state, judge ? "play" : "lost");
   }

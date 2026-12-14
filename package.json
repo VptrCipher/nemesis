@@ -1,8 +1,8 @@
 {
   "name": "nemesis",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "",
-  "main": "index.js",
+  "private": true,
   "scripts": {
     "test": "tsx --test tests/*.test.ts",
     "dev": "vite",
@@ -15,10 +15,12 @@
   "dependencies": {
     "@fontsource/ibm-plex-mono": "5.3.2",
     "@fontsource/press-start-2p": "5.3.1",
-    "onnxruntime-web": "1.22.0"
+    "onnxruntime-web": "1.22.0",
+    "three": "0.180.0"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "@types/three": "0.180.0",
     "playwright": "1.56.1",
     "prettier": "3.6.2",
     "tsx": "4.20.6",

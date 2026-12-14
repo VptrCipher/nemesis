@@ -1,20 +1,25 @@
 import { clamp, dirs, rng, type Answer, type Input } from "../contracts";
 import { features } from "../ai/features";
 export const perks = [
-  ["Twin fang", "Fire two parallel rounds per shot."],
-  ["Afterburner", "Increase thrust and halve evade cooldown."],
+  ["Twin fang", "Split each burst across two lanes."],
+  ["Afterburner", "Increase response speed and halve roll cooldown."],
   ["Shatter", "Rounds explode on contact and damage nearby enemies."],
   ["Aegis", "Recharge a shield every 10 seconds."],
   ["Overdrive", "Double the cannon fire rate."],
   ["Vampire", "Repair one hull point every third kill."],
 ];
-export const sectors = ["", "Ember Coast", "Ion Reach", "Black Meridian"];
+export const sectors = ["", "Ember Strait", "Ion Reach", "Black Meridian"];
 export type Brain = {
   online: boolean;
   predict: (x: Float32Array, n: number) => Promise<Answer>;
 };
 type Point = { x: number; y: number };
-type Target = Point & {
+export type Target = Point & {
+  z: number;
+  slotX: number;
+  slotY: number;
+  depth: number;
+  bank: number;
   guard: boolean;
   id: number;
   hp: number;
@@ -26,7 +31,10 @@ type Target = Point & {
   flash: number;
   attack?: Attack;
 };
-type Attack = {
+export type Attack = {
+  sx: number;
+  sy: number;
+  sz: number;
   age: number;
   x: number;
   y: number;
@@ -44,6 +52,8 @@ type Attack = {
   hit: boolean;
 };
 export type Shot = Point & {
+  z: number;
+  dz: number;
   u: number;
   v: number;
   life: number;
@@ -51,6 +61,7 @@ export type Shot = Point & {
   attack?: Attack;
 };
 export type Log = {
+  assist?: boolean;
   boss?: boolean;
   visionChanges?: number[];
   initialVision?: boolean;
@@ -67,13 +78,39 @@ export type Log = {
 export const distance = (a: Point, b: Point) =>
   Math.hypot(a.x - b.x, a.y - b.y);
 const round = (n: number) => Math.round(n * 1000) / 1000;
+// Lane coordinates index rays drawn through the rail volume. Depth increases into the screen.
+export function wx(x: number, z: number) {
+  return ((x - 320) / 32) * (1 + z / 26);
+}
+export function wy(y: number, z: number) {
+  return ((180 - y) / 30) * (1 + z / 26) - 1.45 + z * 0.147;
+}
 export class Run {
+  assist = false;
+  assistedTicks = 0;
+  flightZ = 0;
+  waveStart = 0;
+  dodged = 0;
+  get focus() {
+    return (
+      this.assist &&
+      this.attacks.some(
+        (a) =>
+          a.age >= 6 &&
+          a.age < 75 &&
+          (a.source.hp > 0 || a.source.kind === 3) &&
+          a.record.pred?.dodge &&
+          Math.hypot(a.tx - this.x, a.ty - this.y) < 88,
+      )
+    );
+  }
+
   tick = 0;
   wave = 1;
   sector = 1;
   wait = 0;
-  x = 170;
-  y = 160;
+  x = 320;
+  y = 180;
   u = 0;
   v = 0;
   a = 0;
@@ -91,8 +128,6 @@ export class Run {
   enemies: Target[] = [];
   shots: Shot[] = [];
   attacks: Attack[] = [];
-  terrain = new Int16Array(80);
-  barrels: Point[] = [];
   history: number[][] = [];
   habits: number[][] = [];
   seen = 0;
@@ -113,7 +148,7 @@ export class Run {
   ttl = 0;
   rand;
   id = 0;
-  fx = (name: string, x: number, y: number) => {};
+  fx = (name: string, x: number, y: number, z = 0) => {};
   constructor(
     public ai: Brain,
     public seed: number,
@@ -148,22 +183,13 @@ export class Run {
     this.ttl = 115;
   }
   prepare() {
-    this.x = 150;
-    this.y = 152;
+    this.x = 320;
+    this.y = 180;
     this.u = this.v = this.a = 0;
-    this.inv = 95;
+    this.inv = 65;
     this.hp = 6;
-    this.barrels = [];
     this.history = [];
-    for (let i = 0; i < 80; i++) {
-      this.terrain[i] = Math.floor(
-        330 - 10 * Math.cos(i * 0.25) - this.rand() * 13,
-      );
-      if (i % 11 === 4 || i % 22 === 6) {
-        this.terrain[i] -= 22;
-        this.barrels.push({ x: i * 8 + 4, y: this.terrain[i] - 5 });
-      }
-    }
+    this.shots = [];
     this.spawn();
   }
   spawn() {
@@ -174,27 +200,41 @@ export class Run {
       this.brain ? "neural" : "classic",
     ]);
     this.wait = 0;
-    let boss = this.sector === 3 && this.wave === 3;
-    for (
-      let i = 0;
-      i < (boss ? 3 : 2 + this.wave + Math.floor(this.sector / 2));
-      i++
-    ) {
-      let kind = boss && i === 0 ? 3 : this.sector === 1 ? 0 : i % 2 ? 1 : 2;
-      let hp = [3, 5, 8, 84][kind],
-        phase = this.rand() * 6.28;
+    this.waveStart = this.tick;
+    const boss = this.sector === 3 && this.wave === 3;
+    const columns = 3 + this.wave,
+      count = boss ? 5 : columns * 2;
+    for (let i = 0; i < count; i++) {
+      const kind =
+        boss && i === 0 ? 3 : this.sector === 1 ? 0 : i % 3 === 0 ? 2 : 1;
+      const hp = [2, 3, 5, 68][kind],
+        phase = this.rand() * 6.28,
+        row = Math.floor(i / columns);
+      const lane = (i % columns) / (columns - 1) - 0.5;
+      const slotX = boss ? [320, 93, 547, 155, 485][i] : 320 + lane * 444;
+      const slotY = boss
+        ? [137, 105, 105, 242, 242][i]
+        : 97 + row * 109 + Math.abs(lane) * this.wave * 40;
+      const depth = kind === 3 ? 32 : 36 - row * 9;
+      // The front rank peels off before it loses its shields.
+      const order = boss ? i : (i + columns) % count;
       this.enemies.push({
-        guard: kind !== 3,
-        x: 470 + this.rand() * 120,
-        y: 55 + i * 42,
+        guard: kind !== 3 && (row === 1 || boss),
+        slotX,
+        slotY,
+        depth,
+        z: depth + 36,
+        bank: 0,
+        x: slotX,
+        y: slotY - 100,
         hp,
         max: hp,
+        flash: 0,
         kind,
-        a: 3.14,
+        a: 0,
         phase,
         id: ++this.id,
-        next: this.tick + 50 + i * (this.sector === 1 ? 54 : 34),
-        flash: 0,
+        next: this.tick + 50 + order * (this.sector === 1 ? 64 : 42),
       });
     }
     this.say(
@@ -244,23 +284,23 @@ export class Run {
       else {
         this.hp = 6;
         this.inv = 145;
-        this.x = 180;
-        this.y = 130;
+        this.x = 320;
+        this.y = 180;
         this.u = this.v = 0;
       }
     }
   }
   damage(e: Target, n = 1) {
     if (e.hp <= 0 || e.guard) return;
-    if (e.kind === 3 && e.hp >= 42 && e.hp - n < 42)
+    if (e.kind === 3 && e.hp >= 34 && e.hp - n < 34)
       this.say("ECLIPSE  /  OVERDRIVE");
     e.hp -= n;
     e.flash = 4;
-    this.fx("hit", e.x, e.y);
+    this.fx("hit", e.x, e.y, e.z);
     this.points(100);
     if (e.hp <= 0) {
       this.kills++;
-      this.fx("boom", e.x, e.y);
+      this.fx("boom", e.x, e.y, e.z);
       this.points(e.kind === 3 ? 2000 : 200);
       this.combo = Math.min(4, this.combo + 1);
       if (this.perks.includes(5) && this.kills % 3 === 0)
@@ -269,39 +309,33 @@ export class Run {
         e.attack.record.outcome = "interrupted";
     }
   }
-  blast(x: number, y: number, r: number) {
-    this.fx("blast", x, y);
-    for (let i = 0; i < 80; i++) {
-      let dx = i * 8 + 4 - x;
-      if (Math.abs(dx) < r)
-        this.terrain[i] = Math.min(
-          354,
-          Math.max(this.terrain[i], y + Math.sqrt(r * r - dx * dx)),
-        );
-    }
+  blast(x: number, y: number, z: number) {
+    this.fx("blast", x, y, z);
     for (let e of this.enemies)
-      if (distance(e, { x, y }) < r + 10) this.damage(e, 3);
-    for (let b of [...this.barrels])
-      if (this.barrels.includes(b) && distance(b, { x, y }) < r + 8) {
-        this.barrels.splice(this.barrels.indexOf(b), 1);
-        this.blast(b.x, b.y, 88);
-      }
+      if (Math.abs(e.z - z) < 7 && distance(e, { x, y }) < 90)
+        this.damage(e, 1);
   }
   request(e: Target, input: Input) {
     let neural = this.brain && this.ai.online,
       n = neural && e.kind === 3 ? 64 : 1;
-    let d = Math.max(1, distance(e, this)),
-      base = Math.atan2(this.y - e.y, this.x - e.x),
+    const dx = wx(this.x, 0) - wx(e.x, e.z),
+      dy = wy(this.y, 0) - wy(e.y, e.z);
+    let d = Math.hypot(dx, dy, e.z),
+      base = Math.atan2(-dy, dx),
       data = new Float32Array(n * 35);
     for (let i = 0; i < n; i++) {
-      let a = base + (n === 1 ? 0 : (i - 31.5) * 0.018);
+      let a = n === 1 ? base : (i * Math.PI * 2) / 64;
+      let span = n === 1 ? 0 : 5;
+      let x = dx + span * Math.sin(a),
+        y = dy + span * Math.cos(a),
+        length = Math.hypot(x, y, e.z);
       data.set(
         features(
           this.history,
           +!!this.roll,
           input[3] & 1,
-          [Math.cos(a), -Math.sin(a), 0],
-          d / 32,
+          [x / length, y / length, e.z / length],
+          length,
           1.25,
           this.habits,
           this.seen,
@@ -310,18 +344,21 @@ export class Run {
       );
     }
     let record: any = {
-      id: this.id + "-" + this.tick,
+      id: e.id + "-" + this.tick,
       t_request: this.tick / 60,
       t_commit: (this.tick + 27) / 60,
       t_impact: (this.tick + 75) / 60,
-      kind: "shot",
-      dist: d / 32,
+      kind: e.kind === 3 ? "volley" : "dive",
+      dist: d,
       tti: 1.25,
       brain: neural ? "neural" : "classic",
       features: Array.from(data.slice(0, 35)),
     };
     let q: Attack = {
       age: -1,
+      sx: e.x,
+      sy: e.y,
+      sz: e.z,
       x: this.x,
       y: this.y,
       u: this.u,
@@ -347,16 +384,19 @@ export class Run {
           let best = -Infinity,
             j = 0;
           for (let i = 0; i < n; i++) {
-            let angle = n === 1 ? 0 : (i - 31.5) * 0.018;
-            let conf = Math.max(...dodge.subarray(i * 5, i * 5 + 5));
-            let score =
-              conf -
-              0.15 *
-                Math.abs(
-                  Math.sin(base + angle) * offset[2 * i] * 1.67 +
-                    Math.cos(base + angle) * offset[2 * i + 1],
-                ) -
-              0.04 * Math.abs(angle);
+            let angle = n === 1 ? 0 : (i * Math.PI * 2) / 64;
+            let conf = round(Math.max(...dodge.subarray(i * 5, i * 5 + 5)));
+            // Favour a spread that covers the likely escape axis. Aim still comes from this row.
+            const horizontal = round(dodge[i * 5]) + round(dodge[i * 5 + 1]);
+            const vertical = round(dodge[i * 5 + 2]) + round(dodge[i * 5 + 3]);
+            const cover =
+              horizontal * Math.abs(Math.sin(angle)) +
+              vertical * Math.abs(Math.cos(angle));
+            const alignment = Math.abs(
+              -Math.sin(angle) * round(offset[i * 2]) * 1.67 -
+                Math.cos(angle) * round(offset[i * 2 + 1]),
+            );
+            const score = conf + 0.23 * cover + 0.15 * alignment;
             if (score > best) {
               best = score;
               j = i;
@@ -364,6 +404,8 @@ export class Run {
             }
           }
           record.features = Array.from(data.slice(j * 35, j * 35 + 35));
+          record.dist = record.features[25] * 100;
+          record.approach = q.angle;
           let o = Array.from(offset.slice(2 * j, 2 * j + 2), round);
           record.pred = {
             dodge: Array.from(dodge.slice(j * 5, j * 5 + 5), round),
@@ -371,8 +413,8 @@ export class Run {
             late: false,
             batch: n,
           };
-          q.tx = 320 + clamp(q.x + 320 * o[0] - 320, 310);
-          q.ty = 180 + clamp(q.y - 180 * o[1] - 180, 165);
+          q.tx = 320 + clamp(q.x + 320 * o[0] - 320, 288);
+          q.ty = 180 + clamp(q.y - 180 * o[1] - 180, 138);
         })
         .catch(() => {});
   }
@@ -392,34 +434,47 @@ export class Run {
       } else if (!r.pred) {
         r.pred = { late: true };
         this.late++;
-        q.tx = 320 + clamp(this.x + this.u * 48 - 320, 310);
-        q.ty = 180 + clamp(this.y + this.v * 48 - 180, 166);
+        q.tx = 320 + clamp(this.x + this.u * 48 - 320, 288);
+        q.ty = 180 + clamp(this.y + this.v * 48 - 180, 138);
       }
       r.dir = r.features.slice(22, 25);
-      let a = Math.atan2(q.ty - e.y, q.tx - e.x);
-      for (let i of e.kind === 3
-        ? e.hp < e.max / 2
-          ? [-2, -1, 0, 1, 2]
-          : [-1, 0, 1]
-        : e.kind === 2
-          ? [-0.65, 0, 0.65]
-          : [0]) {
-        let side = i * 40 + Math.sin(q.angle) * 48;
-        let x = e.x - side * Math.sin(a),
-          y = e.y + side * Math.cos(a);
-        this.shots.push({
-          x,
-          y,
-          u: (q.tx - x - i * 38 * Math.sin(a)) / 48,
-          v: (q.ty - y + i * 38 * Math.cos(a)) / 48,
-          friend: false,
-          life: 48,
-          attack: q,
-        });
+      if (e.kind === 3) {
+        let a =
+          r.pred?.batch === 64 ? q.angle : Math.atan2(q.ty - e.y, q.tx - e.x);
+        for (let i of e.hp < e.max / 2 ? [-2, -1, 0, 1, 2] : [-1, 0, 1]) {
+          const ring = r.pred?.batch === 64 ? 5 : 0;
+          const x =
+            e.x - ((ring + i * 1.15) * Math.sin(a) * 32) / (1 + e.z / 26);
+          const y =
+            e.y + ((ring + i * 1.15) * Math.cos(a) * 30) / (1 + e.z / 26);
+          this.shots.push({
+            x,
+            y,
+            u: (q.tx - x - i * 38 * Math.sin(a)) / 48,
+            v: (q.ty - y + i * 38 * Math.cos(a)) / 48,
+            z: e.z,
+            dz: -e.z / 48,
+            friend: false,
+            life: 48,
+            attack: q,
+          });
+        }
       }
-      this.fx("enemy", e.x, e.y);
+      this.fx("enemy", e.x, e.y, e.z);
     }
     if (t < 75) return true;
+    if (e.kind !== 3 && e.hp > 0) {
+      if (Math.hypot(this.x - q.tx, this.y - q.ty) < 35) {
+        if (this.roll) this.damage(e, 8);
+        else if (!this.inv) {
+          this.hurt();
+          q.hit = true;
+        }
+      }
+    }
+    if (!q.hit && distance(this, q) >= 32 && (e.hp > 0 || e.kind === 3))
+      this.dodged++;
+
     let x = this.x - q.x,
       y = q.y - this.y,
       i =
@@ -436,14 +491,21 @@ export class Run {
     if (this.habits.length > 20) this.habits.shift();
     this.seen++;
     r.label = { dodge: dirs[i], offset: [x / 320, y / 180] };
-    r.outcome = q.hit ? "hit" : "miss";
+    r.outcome = q.hit
+      ? "hit"
+      : e.hp <= 0 && e.kind !== 3
+        ? "intercepted"
+        : "miss";
     if (q.hit) this.hits++;
     if (r.pred?.dodge) {
       this.predicted++;
       let p = Math.max(...r.pred.dodge);
       if (r.pred.dodge.indexOf(p) === i) this.correct++;
       r.outsmarted =
-        !q.hit && p >= 0.6 && Math.hypot(this.x - q.tx, this.y - q.ty) >= 96;
+        !q.hit &&
+        (e.hp > 0 || e.kind === 3) &&
+        p >= 0.6 &&
+        Math.hypot(this.x - q.tx, this.y - q.ty) >= 96;
       if (r.outsmarted) {
         this.outsmarted++;
         this.points(300);
@@ -464,44 +526,31 @@ export class Run {
     if (this.fire) this.fire--;
     if (this.perks.includes(3) && this.tick % 600 === 0) this.shield = true;
     const [, mx, my, fire, roll] = input;
-    let dx = mx - this.x,
-      dy = my - this.y;
-    let diff = Math.atan2(dy, dx) - this.a;
-    this.a += clamp(Math.atan2(Math.sin(diff), Math.cos(diff)), 0.165);
-    let c = Math.cos(this.a),
-      s = Math.sin(this.a),
-      hot = this.perks.includes(1);
+    this.flightZ += 0.59;
+    if (this.focus) this.assistedTicks++;
+    const hot = this.perks.includes(1);
     if (roll && !this.cool) {
       this.roll = 18;
       this.cool = hot ? 30 : 60;
-      this.u = c * 7;
-      this.v = s * 7;
       this.fx("roll", this.x, this.y);
     }
-    this.thrust = !!(fire & 2);
-    let power = this.thrust ? (hot ? 0.275 : 0.19) : 0,
-      drag = fire & 4 ? 0.82 : this.roll ? 0.986 : 0.964;
-    this.u = this.u * drag + c * power;
-    this.v = this.v * drag + s * power;
+    const limit = hot ? 10 : 7.4;
+    this.u = clamp((320 + clamp(mx - 320, 288) - this.x) * 0.4, limit);
+    this.v = clamp((180 + clamp(my - 180, 138) - this.y) * 0.4, limit);
     this.x += this.u;
     this.y += this.v;
-    if (this.x < 12 || this.x > 628) this.u *= -0.65;
-    this.x = 320 + clamp(this.x - 320, 308);
-    let floor = this.terrain[this.x >> 3] - 7;
-    if (this.y < 24 || this.y > floor) {
-      if (this.y > floor && this.v > 3) this.hurt();
-      this.v *= -0.68;
-    }
-    this.y = Math.max(24, Math.min(floor, this.y));
+    this.a += (this.u * 0.064 - this.a) * 0.23;
     if (fire & 1 && !this.fire) {
       this.fire = this.perks.includes(4) ? 4 : 8;
-      for (let k of this.perks.includes(0) ? [-4, 4] : [0])
+      for (let side of this.perks.includes(0) ? [-20, 20] : [0])
         this.shots.push({
-          x: this.x + c * 15 - s * k,
-          y: this.y + s * 15 + c * k,
-          u: c * 10,
-          v: s * 10,
-          life: 81,
+          x: this.x + side,
+          y: this.y,
+          z: 0,
+          dz: 2.35,
+          u: 0,
+          v: 0,
+          life: 26,
           friend: true,
         });
       this.fx("fire", this.x, this.y);
@@ -518,58 +567,77 @@ export class Run {
       this.log?.samples.push([this.tick / 60, ...h, +!!this.roll, fire & 1]);
     }
     for (let e of this.enemies) {
-      let b = e.kind === 3,
-        t = this.tick * (b ? 0.009 : e.kind === 1 ? 0.024 : 0.014) + e.phase;
       if (e.flash) e.flash--;
-      if (!e.attack || e.attack.age >= 27) {
-        let x = 320 + Math.cos(t) * (b ? 166 : 249),
-          y = 141 + Math.sin(t * 1.71) * (b ? 70 : 110);
-        if (!e.guard && e.kind === 1 && Math.sin(t * 1.7) > 0.5) {
-          x = this.x;
-          y = this.y;
-        }
-        e.x += clamp((x - e.x) * 0.036, b ? 1.3 : 2.55);
-        e.y += clamp((y - e.y) * 0.04, 1.9);
+      const boss = e.kind === 3,
+        age = this.tick - this.waveStart;
+      const phase = age * 0.021 + this.wave;
+      const x = e.slotX + Math.sin(phase) * (boss ? 100 : 26),
+        y =
+          e.slotY + Math.sin(phase * 0.65 + e.slotX * 0.006) * (boss ? 40 : 24);
+      const q = e.attack;
+      if (q && q.age < 75 && !boss) {
+        const t = Math.max(0, (q.age + 1 - 27) / 48),
+          blend = t * t * (3 - 2 * t);
+        const arc = 4 * t * (1 - t);
+        e.x = q.sx + (q.tx - q.sx) * blend + arc * (e.id % 2 ? 72 : -72);
+        e.y = q.sy + (q.ty - q.sy) * blend - arc * 50;
+        e.z = q.sz * (1 - t);
+        e.bank = Math.sin(t * 6.28) * 0.85;
+      } else if (q && !boss && e.z < 0.01) {
+        e.z = 76;
+        e.y = -65;
+        e.x = x;
+        e.bank = 0;
+        e.attack = undefined;
+      } else if (!q || q.age >= 27) {
+        const ease = Math.min(1, age / 45);
+        e.z =
+          age <= 45
+            ? e.depth + 36 * (1 - ease) ** 2
+            : Math.max(e.depth, e.z - 1.4);
+        e.x = x;
+        e.y = y - Math.max(0, e.z - e.depth) * 3.4;
+        e.bank = Math.cos(phase) * 0.18;
       }
-      e.a = Math.atan2(this.y - e.y, this.x - e.x);
       if (this.tick >= e.next) {
         this.request(e, input);
         e.next =
           this.tick +
-          (b ? (e.hp < e.max / 2 ? 79 : 106) : 180 - this.sector * 18) +
-          Math.floor(this.rand() * 35);
-      }
-      if (distance(this, e) < (b ? 28 : 15)) {
-        if (this.roll) {
-          if (!e.flash) this.damage(e, 2);
-        } else this.hurt();
+          (boss ? (e.hp < 34 ? 82 : 104) : 235 - this.sector * 26) +
+          Math.floor(this.rand() * 27);
       }
     }
     for (let i = this.shots.length - 1; i >= 0; i--) {
       let m = this.shots[i];
       m.x += m.u;
       m.y += m.v;
+      m.z += m.dz;
       m.life--;
-      let terrain = m.x >= 0 && m.x < 640 && m.y >= this.terrain[m.x >> 3];
       if (m.friend) {
-        let target = this.enemies.find(
-          (e) => e.hp > 0 && distance(m, e) < (e.kind === 3 ? 33 : 15),
+        const target = this.enemies.find(
+          (e) =>
+            e.hp > 0 &&
+            Math.abs(e.z - m.z) < (e.kind === 3 ? 4 : 2.4) &&
+            distance(m, e) < (e.kind === 3 ? 63 : this.assist ? 40 : 31),
         );
         if (target) {
-          this.damage(target);
-          if (this.perks.includes(2)) this.blast(m.x, m.y, 20);
-          m.life = 0;
-        } else if (terrain || this.barrels.some((b) => distance(m, b) < 10)) {
-          this.blast(m.x, m.y, 14);
+          if (target.guard) this.fx("block", target.x, target.y, target.z);
+          else {
+            this.damage(target);
+            if (this.perks.includes(2)) this.blast(m.x, m.y, m.z);
+          }
           m.life = 0;
         }
-      } else if (distance(this, m) < 10 && !this.roll) {
+      } else if (
+        m.life === 0 &&
+        distance(this, m) < 26 &&
+        !this.roll &&
+        !this.inv
+      ) {
         this.hurt();
         m.attack!.hit = true;
-        m.life = 0;
       }
-      if (!m.life || terrain || m.x < 0 || m.x > 640 || m.y < 0)
-        this.shots.splice(i, 1);
+      if (!m.life) this.shots.splice(i, 1);
     }
     for (let i = this.attacks.length - 1; i >= 0; i--)
       if (!this.attack(this.attacks[i])) this.attacks.splice(i, 1);

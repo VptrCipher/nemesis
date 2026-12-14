@@ -54,7 +54,7 @@ for (const channel of ["chrome", "msedge"]) {
     await click("quit");
     assert.equal(await p.locator("#save").count(), 0);
     assert.equal(
-      await p.evaluate(() => localStorage.getItem("nemesis.last")),
+      await p.evaluate(() => localStorage.getItem("nemesis3.last")),
       null,
     );
     await click("home");
@@ -67,7 +67,7 @@ for (const channel of ["chrome", "msedge"]) {
     await p.keyboard.press("p");
     await click("quit");
     let log = await p.evaluate(() =>
-      JSON.parse(localStorage.getItem("nemesis.last")),
+      JSON.parse(localStorage.getItem("nemesis3.last")),
     );
     assert.ok(log.inputs.length > 75);
     assert.equal(log.threats[0].features.length, 35);

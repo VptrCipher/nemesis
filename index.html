@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>NEMESIS — Adaptive Dogfights</title>
+    <title>NEMESIS — Formation Strike 3D</title>
     <link rel="icon" href="./wing.svg" />
   </head>
   <body>
@@ -28,7 +28,7 @@
       </div>
     </header>
     <main id="menu">
-      <div class="eyebrow"><i></i> ADAPTIVE DOGFIGHTS</div>
+      <div class="eyebrow"><i></i> 3D / FORMATION STRIKE</div>
       <h1 aria-label="NEMESIS"><svg id="logo" viewBox="0 0 216 35"></svg></h1>
       <nav>
         <button id="play" class="primary">
@@ -55,7 +55,11 @@
     <div id="hint"></div>
     <footer>
       <div id="runtime">AI loading</div>
+      <span id="tips" hidden>Auto-fire · Wider aim · Predictive slowdown</span>
       <div id="prefs">
+        <button id="assist" role="switch" aria-checked="false">
+          Flight Assist <i></i>
+        </button>
         <button id="judge" role="switch" aria-checked="false">
           Judge Mode <i></i>
         </button>

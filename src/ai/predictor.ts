@@ -18,8 +18,9 @@ export class AI implements Predictor {
     try {
       if (!["127.0.0.1", "localhost"].includes(location.hostname))
         throw Error();
+      native = location.hostname === "127.0.0.1" && !import.meta.env.DEV;
       let r = await fetch("./api/status", {
-        signal: AbortSignal.timeout(1500),
+        signal: AbortSignal.timeout(8000),
       });
       if (!r.ok) throw Error();
       let s = await r.json();
@@ -43,8 +44,18 @@ export class AI implements Predictor {
     );
     ws.binaryType = "arraybuffer";
     await new Promise((ok, no) => {
-      ws.onopen = ok;
-      ws.onerror = no;
+      const timer = setTimeout(() => {
+        ws.close();
+        no(new Error("Connection timeout"));
+      }, 6000);
+      ws.onopen = () => {
+        clearTimeout(timer);
+        ok(true);
+      };
+      ws.onerror = () => {
+        clearTimeout(timer);
+        no(new Error("Native socket unavailable"));
+      };
     });
     if (this.socket) {
       this.socket.onclose = null;

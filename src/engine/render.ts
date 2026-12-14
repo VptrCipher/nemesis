@@ -1,236 +1,480 @@
-import { jet, box, poly, skyline, surface } from "./art";
-import { Run } from "../game/run";
+import * as T from "three";
+import { fighter, foe, glowTexture } from "./models";
+import { landscape, sky } from "./sky";
+import { Run, wx, wy } from "../game/run";
 import { rng } from "../contracts";
-type C = CanvasRenderingContext2D;
-const skies = new Map<number, HTMLCanvasElement>();
-function circle(c: C, x: number, y: number, r: number, col: string, arc = 1) {
-  c.strokeStyle = col;
-  c.beginPath();
-  c.arc(x, y, r, -Math.PI / 2, Math.PI * (2 * arc - 0.5));
-  c.stroke();
+const scene = new T.Scene(),
+  camera = new T.PerspectiveCamera(53, 16 / 9, 0.1, 300);
+camera.position.z = 16;
+const world = document.createElement("canvas");
+world.id = "world";
+document.body.prepend(world);
+const ctx = world.getContext("webgl2", {
+  alpha: false,
+  antialias: true,
+  powerPreference: "high-performance",
+});
+if (!ctx) {
+  document.body.textContent = "";
+  const error = document.createElement("p");
+  error.style.cssText =
+    "max-width:40em;margin:20vh auto;padding:2em;font-size:1.25em;line-height:2";
+  error.textContent =
+    "NEMESIS needs WebGL 2. Enable hardware acceleration, restart Chrome or Edge and reload this page.";
+  document.body.append(error);
+  throw Error("WebGL 2 unavailable");
 }
+world.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault();
+  window.dispatchEvent(new Event("blur"));
+  document.getElementById("hint")!.textContent =
+    "Graphics interrupted · waiting for recovery";
+});
+world.addEventListener("webglcontextrestored", () => {
+  document.getElementById("hint")!.textContent =
+    "Graphics restored · resume flight";
+});
+const web = new T.WebGLRenderer({
+  context: ctx,
+  canvas: world,
+  alpha: false,
+  antialias: true,
+  powerPreference: "high-performance",
+});
+web.autoClear = true;
+const fog = (scene.fog = new T.Fog(0xda7976, 45, 160));
+const hemi = new T.HemisphereLight(0xfff7ff, 0xa9a0ff, 1.57);
+scene.add(hemi);
+const key = new T.DirectionalLight(0xffdfb7, 2.45);
+key.position.set(6, 12, 4);
+scene.add(key);
+const rim = new T.DirectionalLight(0x77deff, 2.37);
+rim.position.set(-8, 2, -5);
+scene.add(rim);
+const terrain = landscape(scene);
+const maps: T.Texture[] = [sky(0)];
+const glow = glowTexture();
+const jet = new T.Group();
+const body = new T.Mesh(
+  fighter(),
+  new T.MeshStandardMaterial({
+    vertexColors: true,
+    flatShading: true,
+    side: T.DoubleSide,
+    metalness: 0.11,
+    roughness: 0.47,
+  }),
+);
+jet.add(body);
+scene.add(jet);
+const engines: T.Sprite[] = [];
+for (let side of [-1, 1]) {
+  let plume = new T.Sprite(
+    new T.SpriteMaterial({
+      map: glow,
+      color: 0xff5420,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  plume.position.set(side * 0.74, 0, 2.11);
+  engines.push(plume);
+  jet.add(plume);
+  for (let k of [0, 1]) {
+    let flame = new T.Mesh(
+      new T.ConeGeometry(k ? 0.135 : 0.215, k ? 1.86 : 3.39, 8),
+      new T.MeshBasicMaterial({
+        color: k ? 0xfff4ae : 0xff6128,
+        transparent: true,
+        opacity: k ? 0.96 : 0.58,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+      }),
+    );
+    flame.rotation.x = Math.PI * 0.5;
+    flame.position.set(side * 0.74, 0, k ? 2.8 : 3.57);
+    jet.add(flame);
+  }
+}
+const shapes = [0, 1, 2, 3].map(foe);
+const craft = Array.from({ length: 16 }, () => {
+  const m = new T.Mesh(
+    shapes[0],
+    new T.MeshStandardMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+      flatShading: true,
+      emissive: 0x320a14,
+    }),
+  );
+  scene.add(m);
+  return m;
+});
+const lasers = new T.InstancedMesh(
+  new T.BoxGeometry(),
+  new T.MeshBasicMaterial(),
+  180,
+);
+lasers.frustumCulled = false;
+scene.add(lasers);
+const temp = new T.Object3D(),
+  color = new T.Color();
+let ratio = 1,
+  count = 0,
+  slow = 0,
+  fast = 0;
+const factor = 1 / Math.tan((53 * Math.PI) / 360);
+let W = 0,
+  H = 0;
+export function size() {
+  let width = Math.min(innerWidth, (innerHeight * 16) / 9),
+    height = (width * 9) / 16;
+  W = Math.round(width);
+  H = Math.round(height);
+  let scale = Math.min(devicePixelRatio, 1.25, 1920 / W) * ratio;
+  web.setSize(Math.round(W * scale), Math.round(H * scale), false);
+}
+export function quality(ms: number) {
+  if (ms > 20) slow++;
+  else if (ms < 17.5) fast++;
+  if (++count === 90) {
+    let next =
+      slow > 22
+        ? Math.max(0.55, ratio - 0.15)
+        : fast > 85
+          ? Math.min(1, ratio + 0.05)
+          : ratio;
+    if (next !== ratio) {
+      ratio = next;
+      size();
+    }
+    slow = fast = count = 0;
+  }
+}
+export const resolution = () => world.width + " × " + world.height;
+function scenery(level: number, travel: number) {
+  maps[level] ??= sky(level);
+  scene.background = maps[level];
+  fog.color.set(level === 2 ? 0x467e9b : level === 3 ? 0xae494f : 0xc36876);
+  terrain(travel, level);
+}
+function ship(x: number, y: number, z: number, scale: number, time: number) {
+  jet.position.set(x, y, z);
+  jet.scale.setScalar(scale);
+  for (let m of engines) m.scale.setScalar(2.23 + 0.22 * Math.cos(time * 0.5));
+}
+export function title(t: number) {
+  scenery(0, t * 0.049);
+  ship(6, 0.06 + 0.16 * Math.cos(t * 0.017), 0.1, 2.1, t);
+  jet.rotation.set(
+    0.36 + 0.052 * Math.sin(t * 0.018),
+    -1.08 + 0.1 * Math.sin(t * 0.008),
+    -0.24 + 0.07 * Math.cos(t * 0.012),
+    "YXZ",
+  );
+  body.material.emissive.set(0);
+  for (let [i, m] of craft.entries()) {
+    m.visible = i < 3;
+    if (i < 3) {
+      m.geometry = body.geometry;
+      m.material.emissive.set(0x21172d);
+      m.scale.setScalar(0.57);
+      m.rotation.copy(jet.rotation);
+      m.position.set(
+        9 + i * 4,
+        8 + Math.sin(i * 3 + t * 0.015) * 0.8,
+        -11 - i * 2,
+      );
+    }
+  }
+  lasers.count = 0;
+  web.setScissorTest(false);
+  web.setViewport(0, 0, world.width, world.height);
+  web.render(scene, camera);
+}
+const cyan = "#63fff7",
+  red = "#ff5639",
+  gold = "#ffc473";
 export class View {
-  c = surface(640, 360);
-  random = rng(51);
+  random = rng(26);
   shake = 0;
   index = 0;
-  sparks = Array.from({ length: 420 }, () => ({
+  sparks = Array.from({ length: 320 }, () => ({
     x: 0,
     y: 0,
+    z: 0,
     u: 0,
     v: 0,
+    w: 0,
     t: 0,
     col: "",
   }));
-  burst(name: string, x: number, y: number) {
-    let big = name === "boom" || name === "hurt";
-    if (big) this.shake = 5;
+  burst(name: string, x: number, y: number, z = 0) {
+    const big = name === "boom" || name === "hurt";
+    if (big) this.shake = 4;
     let n = big
-      ? 46
+      ? 44
       : name === "blast"
-        ? 13
-        : name === "hit"
+        ? 16
+        : name === "hit" || name === "block"
           ? 7
-          : name === "trail"
-            ? 1
-            : 0;
+          : 0;
     for (let i = 0; i < n; i++) {
-      let p = this.sparks[this.index++ % 420],
+      let p = this.sparks[this.index++ % 320],
         a = this.random() * 6.28,
-        d = this.random() * 3;
-      p.x = x;
-      p.y = y;
+        d = this.random() * 0.25;
+      p.x = wx(x, z);
+      p.y = wy(y, z);
+      p.z = z;
       p.u = Math.cos(a) * d;
       p.v = Math.sin(a) * d;
-      p.t = 6 + this.random() * (big ? 23 : 7);
-      p.col = i % 3 === 0 ? "#fff9bd" : i % 2 ? "#ff5534" : "#ffb934";
+      p.w = this.random() - 0.65;
+      p.t = 6 + this.random() * (big ? 24 : 7);
+      p.col =
+        name === "block"
+          ? cyan
+          : i % 3 === 0
+            ? "#fff9bd"
+            : i % 2
+              ? "#ff5534"
+              : "#ffb934";
     }
   }
-  step(g: Run) {
-    this.shake *= 0.78;
-    if (g.thrust || g.roll)
-      this.burst("trail", g.x - Math.cos(g.a) * 12, g.y - Math.sin(g.a) * 12);
+  step(_g: Run) {
+    this.shake *= 0.72;
     for (let p of this.sparks)
       if (p.t > 0) {
         p.t--;
         p.x += p.u;
         p.y += p.v;
-        p.v += 0.035;
+        p.z += p.w;
+        p.v -= 0.004;
       }
   }
-  draw(g: Run, mx = -50, my = -50) {
-    const c = this.c;
-    if (!skies.has(g.sector)) skies.set(g.sector, skyline(640, 360, g.sector));
-    c.drawImage(skies.get(g.sector)!, 0, 0);
+  draw(c: CanvasRenderingContext2D, g: Run, split = -1) {
+    const w = split < 0 ? 1600 : 800,
+      h = (w * 9) / 16;
+    const sw = world.width,
+      sh = world.height;
     c.save();
-    c.translate(
-      Math.round(this.shake * Math.sin(g.tick * 4)),
-      Math.round(this.shake * Math.cos(g.tick)),
+    if (split >= 0) {
+      web.setViewport((split * sw) / 2, sh / 4, sw / 2, sh / 2);
+      web.setScissor((split * sw) / 2, sh / 4, sw / 2, sh / 2);
+      web.setScissorTest(true);
+      c.translate(split * 800, 225);
+    } else {
+      web.setViewport(0, 0, sw, sh);
+      web.setScissorTest(false);
+    }
+    c.beginPath();
+    c.rect(0, 0, w, h);
+    c.clip();
+    scenery(g.sector, g.flightZ);
+    let t = g.tick,
+      x = g.x,
+      y = g.y;
+    ship(wx(x, 0), wy(y, 0), 0, 0.435, t);
+    jet.rotation.set(
+      0.17 + g.v * 0.014,
+      -g.a * 0.16,
+      -g.a + (g.roll ? (Math.PI * 2 * g.roll) / 18 : 0),
+      "YXZ",
     );
-    for (let i = 0; i < 80; i++) {
-      let y = g.terrain[i],
-        x = 8 * i;
-      box(c, "#121126", x, y, 8, 370 - y);
-      box(c, "#59355b", x, y, 8, 3);
-      box(c, "#c15e66", x, y, 7, 1);
-      if (i % 3 === 1) box(c, "#f29561", x + 2, y + 6, 3, 1);
+    body.material.emissive.set(g.inv && t % 7 < 3 ? 0x5b7999 : 0);
+    let f = h * 0.5 * factor;
+    function sx(x: number, z: number) {
+      return w * 0.5 + (wx(x, z) * f) / (16 + z);
     }
-    for (let b of g.barrels) {
-      box(c, "#191225", b.x - 5, b.y - 6, 10, 12);
-      box(c, "#ef4429", b.x - 4, b.y - 5, 8, 10);
-      box(c, "#ffe998", b.x - 4, b.y - 1, 8, 2);
+    function sy(y: number, z: number) {
+      return h * 0.5 - (wy(y, z) * f) / (16 + z);
     }
-    for (let q of g.attacks) {
-      let e = q.source,
-        n = q.record.pred?.dodge && g.vision;
-      if (q.age < 27) {
-        if (n && q.age >= 6) {
-          let a = Math.atan2(q.ty - e.y, q.tx - e.x),
-            u = Math.sin(a) * 15,
-            v = Math.cos(a) * 15;
-          poly(
-            c,
-            "#20ecff66",
-            e.x,
-            e.y,
-            q.tx - u,
-            q.ty + v,
-            q.tx + u,
-            q.ty - v,
-          );
-          circle(c, q.tx, q.ty, 14, "#6cffff");
-        } else circle(c, e.x, e.y, 27 - q.age * 0.42, "#ff8f68");
-      } else if (!q.hit)
-        circle(
-          c,
-          q.tx,
-          q.ty,
-          3 + (75 - q.age) * 0.42,
-          n ? "#65faff" : "#ff7454",
-        );
+    function ring(
+      x: number,
+      y: number,
+      r: number,
+      col: string,
+      arc = 1,
+      start = -Math.PI * 0.5,
+    ) {
+      c.lineWidth = split < 0 ? 2.5 : 1.5;
+      c.strokeStyle = col;
+      c.beginPath();
+      c.arc(x, y, r, start, start + Math.PI * 2 * arc);
+      c.stroke();
     }
-    for (let e of g.enemies) {
-      let b = e.kind === 3,
-        col = ["#f84451", "#ffb12d", "#c58aff", "#ff6929"][e.kind];
-      c.save();
-      c.translate(Math.round(e.x), Math.round(e.y));
-      c.rotate(e.a);
-      let size = b ? 2.9 : e.kind === 2 ? 1.25 : 1;
-      c.scale(size, size);
-      if (e.flash) col = "#fff";
-      if (b) {
-        let core = e.hp < 42 ? "#ff275c" : "#ff9d45";
-        for (let j of [-1, 1]) {
-          poly(
-            c,
-            "#211832",
-            -13,
-            13 * j,
-            -4,
-            13 * j,
-            8,
-            9 * j,
-            14,
-            5 * j,
-            1,
-            5 * j,
-            -10,
-            8 * j,
-          );
-          poly(c, "#b05352", -12, 12 * j, -3, 12 * j, 9, 7 * j, 4, 6 * j);
-          poly(c, "#fff3ab", -7, 11 * j, -4, 11 * j, 4, 8 * j);
-          box(c, core, -15, j * 7 - 1, 8, 2);
-          box(c, "#ffe094", -18, j * 7, 6, 1);
-        }
-      }
-      poly(
-        c,
-        "#160f27",
-        -13,
-        -12,
-        7,
-        -8,
-        4,
-        -4,
-        15,
-        0,
-        4,
-        5,
-        7,
-        9,
-        -13,
-        12,
-        -7,
-        0,
+    function line(
+      x: number,
+      y: number,
+      u: number,
+      v: number,
+      col: string,
+      l = 2,
+    ) {
+      c.strokeStyle = col;
+      c.lineWidth = l;
+      c.beginPath();
+      c.moveTo(x, y);
+      c.lineTo(u, v);
+      c.stroke();
+    }
+    for (let i = 0; i < craft.length; i++) {
+      let e = g.enemies[i],
+        m = craft[i];
+      m.visible = !!e;
+      if (!e) continue;
+      m.geometry = shapes[e.kind];
+      m.scale.setScalar(
+        e.kind === 3 ? 3.11 : e.z > 20 ? 1.18 : 0.68 + e.z * 0.025,
       );
-      for (let s of [-1, 1]) {
-        poly(c, col, -12, 11 * s, 5, 8 * s, -2, 4 * s, -8, 6 * s);
-        box(c, "#fff3bf", -9, 6 * s, 5, 1);
-        if (b) {
-          box(c, "#46406a", -6, s * 7 - 2, 16, 4);
-          box(c, "#ff533d", 7, s * 7 - 1, 4, 2);
-        }
-      }
-      poly(c, col, -9, 0, 2, -4, 13, 0, 2, 4);
-      box(c, "#fff6c1", 3, -1, 5, 2);
-      box(c, "#ff4732", -11, -1, 5, 2);
-      if (b) {
-        poly(c, "#422444", -11, 0, -4, -5, 4, -4, 11, 0, 4, 4, -4, 5);
-        poly(c, "#9d4857", -10, 0, -2, -4, 5, -3, 9, 0, 4, 3, -2, 4);
-        poly(c, "#231833", -6, 0, 0, -3, 7, 0, 0, 3);
-        box(c, "#ff432d", -3, -1, 7, 2);
-        box(c, "#fffabc", 0, -1, 3, 2);
-        for (let j of [-1, 1]) {
-          box(c, "#d69291", -3, j * 7 - 1, 10, 1);
-          box(c, "#fff3c7", 8, j * 7 - 1, 1, 2);
-        }
-      }
-      c.restore();
+      m.position.set(wx(e.x, e.z), wy(e.y, e.z), -e.z);
+      m.rotation.set(-0.1, Math.sin(t * 0.022 + e.phase) * 0.27, e.bank);
+      m.material.emissive.set(
+        e.flash ? 0xffb997 : [0x580816, 0x6c3100, 0x3c0a61, 0x38082a][e.kind],
+      );
+      let u = sx(e.x, e.z),
+        v = sy(e.y, e.z),
+        r = (f / (16 + e.z)) * (e.kind === 3 ? 6.4 : 2.45);
       if (e.guard) {
-        circle(c, e.x, e.y, 18, "#9ddfffaa");
-        circle(c, e.x, e.y, 19, "#e7faff", 0.22);
+        ring(u, v, r, "#a6e4ff96", 0.38, 0.4);
+        ring(u, v, r, "#a6e4ff96", 0.38, 3.54);
       }
-      if (b || e.hp < e.max) {
-        let w = b ? 68 : 19;
-        box(c, "#211633", e.x - w / 2, e.y - (b ? 39 : 17), w, 2);
-        box(c, col, e.x - w / 2, e.y - (b ? 39 : 17), (w * e.hp) / e.max, 2);
+      if (e.hp < e.max || e.kind === 3) {
+        line(u - r, v - r, u + r, v - r, "#170f27", 6);
+        line(
+          u - r,
+          v - r,
+          u - r + (2 * r * e.hp) / e.max,
+          v - r,
+          e.kind === 3 ? gold : red,
+          4,
+        );
       }
     }
+    let n = 0;
+    for (let m of g.shots) {
+      for (let i of m.friend ? [-1, 1] : [0]) {
+        let d = m.z;
+        temp.position.set(wx(m.x, d) + i * 0.34, wy(m.y, d), -d);
+        temp.scale.set(
+          m.friend ? 0.075 : 0.34,
+          m.friend ? 0.072 : 0.34,
+          m.friend ? 2.45 : 0.78,
+        );
+        temp.rotation.set(
+          m.friend ? 0.147 + (180 - m.y) / 780 : 0,
+          m.friend ? (320 - m.x) / 832 : 0,
+          0,
+        );
+        temp.updateMatrix();
+        lasers.setMatrixAt(n, temp.matrix);
+        lasers.setColorAt(n++, color.set(m.friend ? 0xa4ffff : 0xff6324));
+        if (!m.friend) {
+          let u = sx(m.x, d),
+            v = sy(m.y, d);
+          ring(u, v, Math.max(5, 12 - d * 0.16), red);
+          ring(u, v, 3, "#fff9a0");
+        }
+      }
+    }
+    lasers.count = n;
+    lasers.instanceMatrix.needsUpdate = true;
+    if (lasers.instanceColor) lasers.instanceColor.needsUpdate = true;
+    camera.position.x = Math.sin(t * 2) * this.shake * 0.013;
+    camera.position.y = Math.cos(t) * this.shake * 0.01;
+    web.render(scene, camera);
+    camera.position.x = camera.position.y = 0;
     for (let p of this.sparks)
-      if (p.t > 0) box(c, p.col, p.x, p.y, p.t > 13 ? 3 : 1, 2);
-    for (let s of g.shots) {
-      if (s.friend) {
-        c.strokeStyle = "#fffaa9";
-        c.lineWidth = 2;
-        c.beginPath();
-        c.moveTo(s.x, s.y);
-        c.lineTo(s.x - s.u, s.y - s.v);
-        c.stroke();
-        c.lineWidth = 1;
-      } else {
-        box(c, "#ff253d", s.x - 4, s.y - 4, 8, 8);
-        box(c, "#fff0a8", s.x - 2, s.y - 2, 4, 4);
+      if (p.t > 0 && p.z > -12) {
+        const u = w * 0.5 + (p.x * f) / (16 + p.z),
+          v = h * 0.5 - (p.y * f) / (16 + p.z);
+        line(u, v, u - p.u * 55, v + p.v * 55, p.col, Math.min(5, p.t * 0.45));
+      }
+    for (let q of g.attacks) {
+      const e = q.source,
+        a = q.age,
+        seen = g.vision && q.record.pred?.dodge;
+      if (e.hp <= 0 && e.kind !== 3) continue;
+      let u = sx(e.x, e.z),
+        v = sy(e.y, e.z),
+        toX = sx(q.tx, 0),
+        toY = sy(q.ty, 0);
+      if (a < 27) {
+        ring(
+          u,
+          v,
+          Math.max(25, ((e.kind === 3 ? 6 : 2.4) * f) / (16 + e.z)) + 6,
+          red,
+          (27 - a) / 27,
+        );
+        if (seen && a >= 6) {
+          const angle = Math.atan2(toY - v, toX - u),
+            dx = Math.sin(angle) * w * 0.027,
+            dy = -Math.cos(angle) * w * 0.027;
+          c.fillStyle = "#00f5ff49";
+          c.beginPath();
+          c.moveTo(u, v);
+          c.lineTo(toX + dx, toY + dy);
+          c.lineTo(toX - dx, toY - dy);
+          c.fill();
+          line(u, v, toX + dx, toY + dy, cyan);
+          line(u, v, toX - dx, toY - dy, cyan);
+          ring(toX, toY, w * 0.027, cyan);
+        }
+      } else if (a < 75) {
+        let r = (0.015 + (75 - a) * 0.001) * w,
+          col = seen ? cyan : red;
+        ring(toX, toY, r, "#1a1029ab");
+        ring(toX, toY, r, col, (75 - a) / 48);
+        for (let i of [-1, 1]) {
+          line(toX + i * r, toY, toX + i * (r + 9), toY, col, 3);
+          line(toX, toY + i * r, toX, toY + i * (r + 9), col, 3);
+        }
       }
     }
-    if (g.roll || g.shield) circle(c, g.x, g.y, 19, "#69ffff");
+    let u = sx(x, 0),
+      v = sy(y, 0);
+    if (g.focus) {
+      c.strokeStyle = "#6effeb99";
+      c.lineWidth = 8;
+      c.strokeRect(0, 0, w, h);
+    }
     if (g.cool)
-      circle(
-        c,
-        g.x,
-        g.y,
-        17,
-        "#ffac44",
+      ring(
+        u,
+        v,
+        w * 0.042,
+        gold,
         1 - g.cool / (g.perks.includes(1) ? 30 : 60),
+        Math.PI * 0.5,
       );
-    if (g.inv && g.tick % 6 < 3) c.globalAlpha = 0.5;
-    jet(c, g.x, g.y, g.a, 0.325, g.tick, "#ff5520", g.thrust || !!g.roll);
-    c.globalAlpha = 1;
-    circle(c, mx, my, 6, "#fff");
-    box(c, "white", mx - 10, my, 6, 1);
-    box(c, "white", mx + 5, my, 6, 1);
-    box(c, "white", mx, my - 10, 1, 6);
-    box(c, "white", mx, my + 5, 1, 6);
+    if (g.shield || g.roll) ring(u, v, w * 0.046, cyan);
+    for (let z of [12, 33]) {
+      let a = sx(x, z),
+        b = sy(y, z),
+        r = w * (z === 33 ? 0.011 : 0.015);
+      const hit = g.enemies.some(
+        (e) =>
+          !e.guard &&
+          Math.hypot(x - e.x, y - e.y) <
+            (e.kind === 3 ? 63 : g.assist ? 40 : 31),
+      );
+      let col = hit ? cyan : z === 33 ? "#ffffff" : "#ffdea899";
+      ring(a, b, r, "#1913279a");
+      for (let i = 0; i < 4; i++)
+        ring(a, b, r, col, 0.17, 0.23 + (i * Math.PI) / 2);
+      if (z === 33) {
+        ring(a, b, 2, col);
+        if (hit) {
+          line(a - 8, b, a + 8, b, col);
+          line(a, b - 8, a, b + 8, col);
+        }
+      }
+    }
     c.restore();
-    return c.canvas;
   }
+}
+export function resetReplay() {
+  web.setScissorTest(false);
+  web.setClearColor(0x0b0a1b);
+  web.clear();
 }

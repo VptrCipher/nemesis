@@ -26,7 +26,7 @@ canvas {
   position: absolute;
   width: 100%;
   height: 100%;
-  image-rendering: pixelated;
+  image-rendering: auto;
   touch-action: none;
 }
 header,
@@ -50,7 +50,7 @@ footer {
 #best,
 .tools,
 #runtime,
-#judge,
+:is(#judge, #assist),
 .eyebrow {
   display: flex;
   align-items: center;
@@ -219,30 +219,30 @@ nav .primary {
   background: var(--cyan);
   box-shadow: 0 0 9px #6fffc7;
 }
-#judge {
+:is(#judge, #assist) {
   padding: 0.5em 0 0.5em 1em;
   background: none;
   border: 0;
   font-size: 1.12em;
 }
-#judge:hover {
+:is(#judge, #assist):hover {
   color: #ffb373;
 }
-#judge i {
+:is(#judge, #assist) i {
   width: 2.6em;
   border: 1px solid #afa0bc;
   height: 1.36em;
   padding: 0.18em;
   background: #17142c;
 }
-#judge i:before {
+:is(#judge, #assist) i:before {
   content: "";
   display: block;
   width: 0.86em;
   height: 100%;
   background: #ac9fbf;
 }
-#judge[aria-checked="true"] i:before {
+:is(#judge, #assist)[aria-checked="true"] i:before {
   margin-left: auto;
   background: var(--cyan);
 }
@@ -420,4 +420,70 @@ p {
   #hud {
     font-size: 10px;
   }
+}
+
+#prefs {
+  display: flex;
+  gap: 1.6em;
+}
+#world,
+#scene {
+  width: min(100vw, 177.77778vh);
+  height: min(56.25vw, 100vh);
+  inset: 0;
+  margin: auto;
+}
+body:not(.play) #world {
+  width: 100vw;
+  height: 100vh;
+}
+body:not(.play) #scene {
+  pointer-events: none;
+}
+.play #world {
+  pointer-events: none;
+}
+body.play {
+  background: #090921;
+}
+#notice {
+  top: 9%;
+  font-size: 0.82em;
+}
+#hint {
+  bottom: 4.7%;
+}
+@media (max-width: 720px) {
+  footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  #prefs {
+    gap: 1em;
+  }
+  #hud {
+    font-size: 9px;
+    gap: 4px;
+  }
+}
+
+#tips {
+  font-size: 0.94em;
+  color: var(--cyan);
+  background: #100e24b0;
+  padding: 0.45em;
+}
+@media (max-width: 1000px) {
+  #tips {
+    position: absolute;
+    right: 0;
+    bottom: 3em;
+  }
+}
+#world {
+  background: #11102a;
+}
+#notice {
+  max-width: 76vw;
+  line-height: 1.4;
 }

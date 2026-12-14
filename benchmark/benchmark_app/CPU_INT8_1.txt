@@ -12,7 +12,7 @@
 [Step 3/11] Setting device configuration
 [Step 4/11] Reading model files
 [ INFO ] Loading model files
-[ INFO ] Read model took 9.70 ms
+[ INFO ] Read model took 10.05 ms
 [ INFO ] Original model I/O parameters:
 [ INFO ] Model inputs:
 [ INFO ]     x (node: x) : f32 / [...] / [1,35]
@@ -28,7 +28,7 @@
 [ INFO ]     dodge_probs (node: dodge_probs) : f32 / [...] / [1,5]
 [ INFO ]     offset (node: offset) : f32 / [...] / [1,2]
 [Step 7/11] Loading the model to the device
-[ INFO ] Compile model took 43.72 ms
+[ INFO ] Compile model took 54.38 ms
 [Step 8/11] Querying optimal runtime parameters
 [ INFO ] Model:
 [ INFO ]   NETWORK_NAME: main_graph
@@ -60,14 +60,14 @@
 [ INFO ] Fill input 'x' with random values 
 [Step 10/11] Measuring performance (Start inference synchronously, limits: 5000 ms duration)
 [ INFO ] Benchmarking in inference only mode (inputs filling are not included in measurement loop).
-[ INFO ] First inference took 2.43 ms
+[ INFO ] First inference took 4.03 ms
 [Step 11/11] Dumping statistics report
 [ INFO ] Execution Devices:['CPU']
-[ INFO ] Count:            77956 iterations
-[ INFO ] Duration:         5000.05 ms
+[ INFO ] Count:            45575 iterations
+[ INFO ] Duration:         5000.07 ms
 [ INFO ] Latency:
-[ INFO ]    Median:        0.03 ms
-[ INFO ]    Average:       0.04 ms
+[ INFO ]    Median:        0.04 ms
+[ INFO ]    Average:       0.07 ms
 [ INFO ]    Min:           0.03 ms
-[ INFO ]    Max:           4.96 ms
-[ INFO ] Throughput:   15591.06 FPS
+[ INFO ]    Max:           23.22 ms
+[ INFO ] Throughput:   9114.87 FPS
